@@ -10,7 +10,7 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
   // Connexion "directe" (non poolée) utilisée par les migrations Prisma
-  // avec Supabase (pgbouncer). Voir README.
+  // avec Neon (pooling via pgbouncer sur DATABASE_URL). Voir README.
   directUrl = env("DIRECT_URL")
 }
 
@@ -50,10 +50,9 @@ enum StatutInscription {
 }
 
 enum StatutPaiement {
-  INITIE
-  REUSSI
-  ECHOUE
-  REMBOURSE
+  DECLARE  // le participant a signalé avoir payé
+  VERIFIE  // l'admin a vérifié la réception du paiement
+  REFUSE   // paiement introuvable / refusé par l'admin
 }
 
 enum RoleAdmin {
@@ -189,15 +188,15 @@ model Creneau {
 }
 
 model Paiement {
-  id                String         @id @default(cuid())
-  inscriptionId     String
-  montant           Int
-  moyenPaiement     String?        // orange_money | mtn_momo | moov_money | carte
-  statut            StatutPaiement @default(INITIE)
-  referenceCinetpay String?        @unique
-  payload           Json?          // trace brute du webhook, pour audit
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  id                   String         @id @default(cuid())
+  inscriptionId        String         @unique
+  montant              Int
+  moyenPaiement        String?        // orange_money | mtn_momo | moov_money | wave | autre
+  statut               StatutPaiement @default(DECLARE)
+  referenceTransaction String?        // référence indiquée par le participant (facultatif)
+  noteAdmin            String?        // note libre laissée par l'admin lors de la vérification
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   inscription Inscription @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
 
@@ -205,12 +204,13 @@ model Paiement {
 }
 
 model AdminUser {
-  id        String    @id // = id utilisateur Supabase Auth (uuid)
-  nom       String
-  email     String    @unique
-  role      RoleAdmin @default(EQUIPE)
-  actif     Boolean   @default(true)
-  createdAt DateTime  @default(now())
+  id             String    @id @default(cuid())
+  nom            String
+  email          String    @unique
+  motDePasseHash String
+  role           RoleAdmin @default(EQUIPE)
+  actif          Boolean   @default(true)
+  createdAt      DateTime  @default(now())
 
   @@map("admin_users")
 }

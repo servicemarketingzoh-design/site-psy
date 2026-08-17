@@ -1,10 +1,12 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/admin/auth";
+import { verifierMotDePasse } from "@/lib/admin/password";
+import { NOM_COOKIE_SESSION, DUREE_SESSION_SECONDES, creerJetonSession } from "@/lib/admin/session";
 import { envoyerEmail } from "@/lib/email/send";
 import { emailConfirmationDefinitive, emailRefus } from "@/lib/email/templates";
 
@@ -13,28 +15,33 @@ import { emailConfirmationDefinitive, emailRefus } from "@/lib/email/templates";
 // ---------------------------------------------------------------------------
 
 export async function connecterAdmin(_prevState: { erreur?: string } | undefined, formData: FormData) {
-  const email = String(formData.get("email") ?? "");
+  const email = String(formData.get("email") ?? "").toLowerCase().trim();
   const motDePasse = String(formData.get("motDePasse") ?? "");
 
-  const supabase = createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password: motDePasse });
-
-  if (error) {
+  const admin = await prisma.adminUser.findUnique({ where: { email } });
+  if (!admin || !admin.actif) {
     return { erreur: "Identifiants incorrects ou compte inconnu." };
   }
 
-  const admin = await prisma.adminUser.findUnique({ where: { email: email.toLowerCase() } });
-  if (!admin || !admin.actif) {
-    await supabase.auth.signOut();
-    return { erreur: "Ce compte n'est pas autorisé sur le back-office." };
+  const motDePasseValide = await verifierMotDePasse(motDePasse, admin.motDePasseHash);
+  if (!motDePasseValide) {
+    return { erreur: "Identifiants incorrects ou compte inconnu." };
   }
+
+  const jeton = await creerJetonSession(admin.id);
+  cookies().set(NOM_COOKIE_SESSION, jeton, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: DUREE_SESSION_SECONDES,
+  });
 
   redirect("/admin/dashboard");
 }
 
 export async function deconnecterAdmin() {
-  const supabase = createSupabaseServerClient();
-  await supabase.auth.signOut();
+  cookies().delete(NOM_COOKIE_SESSION);
   redirect("/admin/login");
 }
 
@@ -220,6 +227,11 @@ export async function validerInscription(formData: FormData) {
       });
     }
 
+    await tx.paiement.updateMany({
+      where: { inscriptionId: id },
+      data: { statut: "VERIFIE" },
+    });
+
     return tx.inscription.update({
       where: { id },
       data: { statut: "CONFIRME", creneauId },
@@ -262,10 +274,16 @@ export async function refuserInscription(formData: FormData) {
 
   if (!motif.trim()) throw new Error("Le motif de refus est obligatoire.");
 
-  const inscription = await prisma.inscription.update({
-    where: { id },
-    data: { statut: "REFUSE", motifRefus: motif },
-  });
+  const [inscription] = await prisma.$transaction([
+    prisma.inscription.update({
+      where: { id },
+      data: { statut: "REFUSE", motifRefus: motif },
+    }),
+    prisma.paiement.updateMany({
+      where: { inscriptionId: id },
+      data: { statut: "REFUSE", noteAdmin: motif },
+    }),
+  ]);
 
   const participants = inscription.participants as { prenom: string; email: string }[];
   const contact = participants[0];

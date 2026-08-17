@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { PaiementBouton } from "@/components/PaiementBouton";
+import { DeclarationPaiement } from "@/components/DeclarationPaiement";
 import { formaterPrixFCFA } from "@/lib/utils";
 
 export default async function PaiementPage({
@@ -61,7 +61,14 @@ export default async function PaiementPage({
 
             <div className="mt-6">
               {inscription.statut === "EN_ATTENTE_PAIEMENT" ? (
-                <PaiementBouton reference={inscription.reference} />
+                <DeclarationPaiement
+                  reference={inscription.reference}
+                  montant={inscription.montantTotal}
+                  numeroPaiement={
+                    (inscription.evenement.contacts as Record<string, string> | null)
+                      ?.telephone_whatsapp ?? "+225 01 02 90 23 99"
+                  }
+                />
               ) : (
                 <a
                   href={`/confirmation/${inscription.reference}`}

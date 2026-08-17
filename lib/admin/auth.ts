@@ -1,24 +1,21 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { NOM_COOKIE_SESSION, verifierJetonSession } from "@/lib/admin/session";
 
 /**
- * Vérifie qu'un admin est connecté (session Supabase valide) et possède une
- * ligne active dans AdminUser. Redirige vers /admin/login sinon.
+ * Vérifie qu'un admin est connecté (cookie de session valide, signé) et
+ * possède une ligne active dans AdminUser. Redirige vers /admin/login sinon.
  * Le middleware protège déjà les routes /admin/*, cette fonction sert de
  * seconde barrière + récupère le profil (nom, rôle) pour l'affichage.
  */
 export async function requireAdmin() {
-  const supabase = createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const jeton = cookies().get(NOM_COOKIE_SESSION)?.value;
+  const adminId = jeton ? await verifierJetonSession(jeton) : null;
 
-  if (!user?.email) redirect("/admin/login");
+  if (!adminId) redirect("/admin/login");
 
-  const adminUser = await prisma.adminUser.findUnique({
-    where: { email: user!.email!.toLowerCase() },
-  });
+  const adminUser = await prisma.adminUser.findUnique({ where: { id: adminId } });
 
   if (!adminUser || !adminUser.actif) redirect("/admin/login");
 

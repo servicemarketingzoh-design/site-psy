@@ -27,9 +27,9 @@ export function emailConfirmationReception(
     <p>Nous avons bien reçu votre demande d'inscription à <strong>${evenement.titre}</strong>.</p>
     <p>Référence de votre commande : <strong>${inscription.reference}</strong></p>
     <p>Formule choisie : <strong>${inscription.passNom}</strong> — ${formaterPrixFCFA(inscription.montantTotal)}</p>
-    <p>Pour finaliser votre inscription, merci de procéder au paiement en cliquant sur le bouton ci-dessous.</p>
-    ${boutonEmail("Procéder au paiement", lienPaiement)}
-    <p style="font-size:13px;color:#4b5f55;">Votre place n'est garantie qu'après confirmation du paiement.</p>
+    <p>Pour finaliser votre inscription, merci d'effectuer le paiement (Orange Money, MTN MoMo, Moov Money ou Wave) puis de nous le signaler sur la page ci-dessous.</p>
+    ${boutonEmail("Voir les instructions de paiement", lienPaiement)}
+    <p style="font-size:13px;color:#4b5f55;">Votre place n'est garantie qu'après vérification de votre paiement par notre équipe.</p>
   `;
   return {
     sujet: `Votre demande d'inscription — ${inscription.reference}`,
@@ -37,15 +37,15 @@ export function emailConfirmationReception(
   };
 }
 
-export function emailPaiementRecu(inscription: InscriptionInfo) {
+export function emailDeclarationPaiement(inscription: InscriptionInfo) {
   const contenu = `
     <h1 style="font-size:20px;margin:0 0 16px;">Bonjour ${inscription.prenom},</h1>
-    <p>Nous confirmons la bonne réception de votre paiement pour la commande <strong>${inscription.reference}</strong>.</p>
-    <p>Votre dossier est à présent <strong>en cours de validation</strong> par notre équipe. Vous recevrez un e-mail de confirmation définitive très prochainement.</p>
+    <p>Nous avons bien enregistré votre déclaration de paiement pour la commande <strong>${inscription.reference}</strong>.</p>
+    <p>Votre dossier est à présent <strong>en cours de vérification</strong> par notre équipe. Vous recevrez un e-mail de confirmation définitive dès que votre paiement aura été validé.</p>
   `;
   return {
-    sujet: `Paiement reçu — dossier en cours de validation (${inscription.reference})`,
-    html: enveloppeEmail("Paiement reçu", contenu),
+    sujet: `Déclaration de paiement enregistrée (${inscription.reference})`,
+    html: enveloppeEmail("Déclaration de paiement enregistrée", contenu),
   };
 }
 

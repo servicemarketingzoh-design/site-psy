@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { NOM_COOKIE_SESSION, verifierJetonSession } from "@/lib/admin/session";
 
 function echapperCSV(valeur: string) {
   if (/[",\n;]/.test(valeur)) return `"${valeur.replace(/"/g, '""')}"`;
@@ -8,15 +9,13 @@ function echapperCSV(valeur: string) {
 }
 
 export async function GET(request: Request) {
-  const supabase = createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const jeton = cookies().get(NOM_COOKIE_SESSION)?.value;
+  const adminId = jeton ? await verifierJetonSession(jeton) : null;
 
-  if (!user?.email) {
+  if (!adminId) {
     return NextResponse.json({ erreur: "Non autorisé." }, { status: 401 });
   }
-  const admin = await prisma.adminUser.findUnique({ where: { email: user.email.toLowerCase() } });
+  const admin = await prisma.adminUser.findUnique({ where: { id: adminId } });
   if (!admin || !admin.actif) {
     return NextResponse.json({ erreur: "Non autorisé." }, { status: 401 });
   }

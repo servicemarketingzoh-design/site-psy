@@ -16,8 +16,10 @@ export default function CGVPage() {
           <p>
             Toute inscription à un événement ThePsychol n&apos;est confirmée
             qu&apos;après réception et validation du paiement correspondant à
-            la formule (pass) choisie. Le paiement s&apos;effectue via
-            CinetPay (Orange Money, MTN MoMo, Moov Money, carte bancaire).
+            la formule (pass) choisie. Le paiement s&apos;effectue par mobile
+            money (Orange Money, MTN MoMo, Moov Money) ou Wave, directement
+            vers le numéro communiqué lors de l&apos;inscription ; il est
+            ensuite vérifié manuellement par notre équipe.
           </p>
           <h2 className="font-display text-lg font-bold text-forest">2. Créneaux d&apos;écoute et de consultation</h2>
           <p>

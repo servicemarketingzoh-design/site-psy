@@ -22,10 +22,11 @@ export default function MentionsLegalesPage() {
             23 99 ou par Telegram au +225 07 02 91 99 84.
           </p>
           <p>
-            Les paiements sont traités par notre prestataire de paiement
-            CinetPay (mobile money et carte bancaire), conformément à sa
-            propre politique de confidentialité et de sécurité des
-            transactions.
+            Les paiements s&apos;effectuent directement entre le participant et
+            ThePsychol par mobile money (Orange Money, MTN MoMo, Moov Money)
+            ou Wave, puis sont vérifiés manuellement par notre équipe avant
+            confirmation de l&apos;inscription. ThePsychol ne collecte ni ne
+            stocke aucune donnée bancaire.
           </p>
         </div>
       </main>

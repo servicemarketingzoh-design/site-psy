@@ -1,14 +1,13 @@
 /**
- * Crée un compte administrateur : utilisateur Supabase Auth + ligne AdminUser
- * correspondante en base. Nécessite SUPABASE_SERVICE_ROLE_KEY (clé secrète,
- * jamais exposée côté client).
+ * Crée (ou met à jour) un compte administrateur dans la table AdminUser,
+ * avec un mot de passe haché (bcrypt). Aucun service externe requis.
  *
  * Usage :
  *   npx tsx scripts/creer-admin.ts "Israël IRIE" israel@yeshcom.ci MotDePasseSolide! SUPER_ADMIN
  *   npx tsx scripts/creer-admin.ts "Équipe ThePsychol" equipe@thepsychol.com MotDePasseSolide! ADMIN
  */
-import { createClient } from "@supabase/supabase-js";
 import { PrismaClient } from "@prisma/client";
+import { hacherMotDePasse } from "../lib/admin/password";
 
 const prisma = new PrismaClient();
 
@@ -22,34 +21,19 @@ async function main() {
     process.exit(1);
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error(
-      "NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY doivent être définis dans l'environnement."
-    );
+  if (motDePasse.length < 8) {
+    throw new Error("Le mot de passe doit faire au moins 8 caractères.");
   }
 
-  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
-
-  const { data, error } = await supabaseAdmin.auth.admin.createUser({
-    email,
-    password: motDePasse,
-    email_confirm: true,
-  });
-
-  if (error) {
-    throw new Error(`Échec de la création du compte Supabase Auth : ${error.message}`);
-  }
+  const motDePasseHash = await hacherMotDePasse(motDePasse);
 
   await prisma.adminUser.upsert({
-    where: { id: data.user.id },
-    update: { nom, email: email.toLowerCase(), role: role as any, actif: true },
-    create: { id: data.user.id, nom, email: email.toLowerCase(), role: role as any },
+    where: { email: email.toLowerCase() },
+    update: { nom, motDePasseHash, role: role as any, actif: true },
+    create: { nom, email: email.toLowerCase(), motDePasseHash, role: role as any },
   });
 
-  console.log(`Compte admin créé : ${nom} <${email}> — rôle ${role}`);
+  console.log(`Compte admin créé/mis à jour : ${nom} <${email}> — rôle ${role}`);
 }
 
 main()
