@@ -1,0 +1,216 @@
+// Schéma Prisma — plateforme événementielle ThePsychol
+// Multi-événements par conception : Art'mosphere Thérapeutique est le premier
+// événement inséré (voir prisma/seed.ts), mais rien n'est figé dessus.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // Connexion "directe" (non poolée) utilisée par les migrations Prisma
+  // avec Supabase (pgbouncer). Voir README.
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum ModeCreneaux {
+  MANUEL
+  LIBRE_SERVICE
+}
+
+enum StatutEvenement {
+  BROUILLON
+  PUBLIE
+  ARCHIVE
+}
+
+enum CategoriePass {
+  SOLO
+  DUO
+  SOUTIEN
+}
+
+enum TypePrestation {
+  ECOUTE
+  CONSULTATION
+  AUCUNE
+}
+
+enum StatutInscription {
+  EN_ATTENTE_PAIEMENT
+  PAYE_A_VALIDER
+  CONFIRME
+  REFUSE
+  ANNULE
+}
+
+enum StatutPaiement {
+  INITIE
+  REUSSI
+  ECHOUE
+  REMBOURSE
+}
+
+enum RoleAdmin {
+  SUPER_ADMIN
+  ADMIN
+  EQUIPE
+}
+
+// ---------------------------------------------------------------------------
+// Modèles
+// ---------------------------------------------------------------------------
+
+model Evenement {
+  id                    String          @id @default(cuid())
+  slug                  String          @unique
+  titre                 String
+  theme                 String?
+  accroche              String?
+  occasion              String?
+  dateDebut             DateTime
+  dateFin               DateTime
+  heureDebut            String
+  heureFin              String
+  lieu                  String
+  adresse               String
+  description           String          @db.Text
+  programme             Json?
+  contacts              Json?
+  modeCreneaux          ModeCreneaux    @default(MANUEL)
+  intervenantsSimultanes Int            @default(1)
+  dureeCreneauMinutes   Int             @default(20)
+  statut                StatutEvenement @default(BROUILLON)
+  logosPartenaires      String[]        @default([])
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  intervenants  EvenementIntervenant[]
+  pass          Pass[]
+  inscriptions  Inscription[]
+  creneaux      Creneau[]
+
+  @@map("evenements")
+}
+
+model Intervenant {
+  id        String   @id @default(cuid())
+  nom       String
+  fonction  String
+  bio       String?  @db.Text
+  photoUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  evenements EvenementIntervenant[]
+  creneaux   Creneau[]
+
+  @@map("intervenants")
+}
+
+model EvenementIntervenant {
+  id               String   @id @default(cuid())
+  evenementId      String
+  intervenantId    String
+  roleDansEvenement String  // ex: "Session d'Art-thérapie", "Panel — Témoignage"
+  ordre            Int      @default(0)
+
+  evenement   Evenement   @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+  intervenant Intervenant @relation(fields: [intervenantId], references: [id], onDelete: Cascade)
+
+  @@unique([evenementId, intervenantId, roleDansEvenement])
+  @@map("evenement_intervenants")
+}
+
+model Pass {
+  id             String         @id @default(cuid())
+  evenementId    String
+  nom            String         // ex: "Pass Green"
+  categorie      CategoriePass
+  prix           Int            // en F CFA
+  prixMax        Int?           // pour les pass "Soutien" à palier libre (30 000 et 50 000)
+  description    String
+  quota          Int?           // null = illimité
+  typePrestation TypePrestation @default(AUCUNE)
+  ordre          Int            @default(0)
+  actif          Boolean        @default(true)
+
+  evenement    Evenement     @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+  inscriptions Inscription[]
+
+  @@map("pass")
+}
+
+model Inscription {
+  id             String            @id @default(cuid())
+  reference      String            @unique // ex: AMT-2026-000123
+  evenementId    String
+  passId         String
+  participants   Json              // [{ nom, prenom, telephone, email, qualification }]
+  montantTotal   Int
+  statut         StatutInscription @default(EN_ATTENTE_PAIEMENT)
+  qualification  TypePrestation?   // écoute ou consultation retenue (hors pass Soutien)
+  creneauId      String?
+  motifRefus     String?
+  rappelEnvoye   Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  evenement Evenement @relation(fields: [evenementId], references: [id])
+  pass      Pass      @relation(fields: [passId], references: [id])
+  creneau   Creneau?  @relation(fields: [creneauId], references: [id])
+  paiements Paiement[]
+
+  @@index([evenementId, statut])
+  @@map("inscriptions")
+}
+
+model Creneau {
+  id              String         @id @default(cuid())
+  evenementId     String
+  heureDebut      DateTime
+  heureFin        DateTime
+  capacite        Int            @default(1)
+  placesRestantes Int            @default(1)
+  typePrestation  TypePrestation
+  intervenantId   String?
+
+  evenement    Evenement     @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+  intervenant  Intervenant?  @relation(fields: [intervenantId], references: [id])
+  inscriptions Inscription[]
+
+  @@index([evenementId, typePrestation])
+  @@map("creneaux")
+}
+
+model Paiement {
+  id                String         @id @default(cuid())
+  inscriptionId     String
+  montant           Int
+  moyenPaiement     String?        // orange_money | mtn_momo | moov_money | carte
+  statut            StatutPaiement @default(INITIE)
+  referenceCinetpay String?        @unique
+  payload           Json?          // trace brute du webhook, pour audit
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  inscription Inscription @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("paiements")
+}
+
+model AdminUser {
+  id        String    @id // = id utilisateur Supabase Auth (uuid)
+  nom       String
+  email     String    @unique
+  role      RoleAdmin @default(EQUIPE)
+  actif     Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  @@map("admin_users")
+}
